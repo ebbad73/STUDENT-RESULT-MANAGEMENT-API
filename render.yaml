@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: student-result-management-api
+    env: node
+    plan: free
+    branch: claude/great-heisenberg-n25oqk
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d

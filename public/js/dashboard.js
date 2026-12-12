@@ -1,23 +1,28 @@
-const API_BASE = '/api';
-
 let students = [];
 let subjects = [];
 let marks = [];
+let currentUser = null;
+let currentReport = null;
+let currentMyReport = null;
 
 const studentForm = document.getElementById('studentForm');
 const subjectForm = document.getElementById('subjectForm');
 const marksForm = document.getElementById('marksForm');
 const refreshBtn = document.getElementById('refreshBtn');
+const logoutBtn = document.getElementById('logoutBtn');
 const reportBtn = document.getElementById('reportBtn');
+const myReportBtn = document.getElementById('myReportBtn');
 const classTopperBtn = document.getElementById('classTopperBtn');
 const subjectTopperBtn = document.getElementById('subjectTopperBtn');
 const downloadReportBtn = document.getElementById('downloadReportBtn');
+const downloadMyReportBtn = document.getElementById('downloadMyReportBtn');
 const studentCount = document.getElementById('studentCount');
 const subjectCount = document.getElementById('subjectCount');
 const reportCount = document.getElementById('reportCount');
 const messageBox = document.getElementById('messageBox');
-
-let currentReport = null;
+const userNameEl = document.getElementById('userName');
+const userRoleEl = document.getElementById('userRole');
+const infoBarText = document.getElementById('infoBarText');
 
 const showMessage = (message, isError = false) => {
   messageBox.textContent = message;
@@ -28,21 +33,18 @@ const showMessage = (message, isError = false) => {
   }, 3000);
 };
 
-const request = async (url, options = {}) => {
-  const response = await fetch(`${API_BASE}${url}`, {
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    ...options,
+const applyRoleVisibility = (role) => {
+  document.querySelectorAll('[data-admin-only]').forEach((el) => {
+    el.classList.toggle('hidden', role !== 'admin');
   });
 
-  const data = await response.json();
+  document.querySelectorAll('[data-student-only]').forEach((el) => {
+    el.classList.toggle('hidden', role !== 'student');
+  });
 
-  if (!response.ok) {
-    throw new Error(data.message || 'Request failed');
+  if (role === 'student') {
+    infoBarText.textContent = 'View your report and see how you rank against your classmates.';
   }
-
-  return data;
 };
 
 const fillSelect = (selectId, items, placeholder) => {
@@ -51,7 +53,7 @@ const fillSelect = (selectId, items, placeholder) => {
 
   items.forEach((item) => {
     const option = document.createElement('option');
-    option.value = item.id;
+    option.value = item._id;
     option.textContent = item.roll_no
       ? `${item.roll_no} - ${item.name}`
       : `${item.name} (${item.total_marks})`;
@@ -75,21 +77,19 @@ const renderStudents = () => {
           ${student.email ? `<p style="font-size: 0.9em; color: #666;">${student.email}</p>` : ''}
         </div>
         <div class="list-actions">
-          <button class="edit-btn" data-student-id="${student.id}">Edit</button>
-          <button class="delete-btn" data-student-id="${student.id}">Delete</button>
+          <button class="edit-btn" data-student-id="${student._id}">Edit</button>
+          <button class="delete-btn" data-student-id="${student._id}">Delete</button>
         </div>
       </div>
     `)
     .join('');
 
-  // Attach event listeners to edit buttons
   document.querySelectorAll('.edit-btn[data-student-id]').forEach((btn) => {
-    btn.addEventListener('click', () => editStudent(Number(btn.dataset.studentId)));
+    btn.addEventListener('click', () => editStudent(btn.dataset.studentId));
   });
 
-  // Attach event listeners to delete buttons
   document.querySelectorAll('.delete-btn[data-student-id]').forEach((btn) => {
-    btn.addEventListener('click', () => deleteStudent(Number(btn.dataset.studentId)));
+    btn.addEventListener('click', () => deleteStudent(btn.dataset.studentId));
   });
 };
 
@@ -108,21 +108,19 @@ const renderSubjects = () => {
           <p><strong>${subject.name}</strong> - ${subject.total_marks} marks</p>
         </div>
         <div class="list-actions">
-          <button class="edit-btn" data-subject-id="${subject.id}">Edit</button>
-          <button class="delete-btn" data-subject-id="${subject.id}">Delete</button>
+          <button class="edit-btn" data-subject-id="${subject._id}">Edit</button>
+          <button class="delete-btn" data-subject-id="${subject._id}">Delete</button>
         </div>
       </div>
     `)
     .join('');
 
-  // Attach event listeners to edit buttons
   document.querySelectorAll('.edit-btn[data-subject-id]').forEach((btn) => {
-    btn.addEventListener('click', () => editSubject(Number(btn.dataset.subjectId)));
+    btn.addEventListener('click', () => editSubject(btn.dataset.subjectId));
   });
 
-  // Attach event listeners to delete buttons
   document.querySelectorAll('.delete-btn[data-subject-id]').forEach((btn) => {
-    btn.addEventListener('click', () => deleteSubject(Number(btn.dataset.subjectId)));
+    btn.addEventListener('click', () => deleteSubject(btn.dataset.subjectId));
   });
 };
 
@@ -133,7 +131,7 @@ const updateStats = () => {
 };
 
 const editStudent = async (studentId) => {
-  const student = students.find((s) => s.id === studentId);
+  const student = students.find((s) => s._id === studentId);
   if (!student) return;
 
   const newRollNo = prompt('Enter new roll number:', student.roll_no);
@@ -146,7 +144,7 @@ const editStudent = async (studentId) => {
   if (newEmail === null) return;
 
   try {
-    await request(`/students/${studentId}`, {
+    await apiRequest(`/students/${studentId}`, {
       method: 'PUT',
       body: JSON.stringify({
         roll_no: newRollNo.trim(),
@@ -166,7 +164,7 @@ const deleteStudent = async (studentId) => {
   if (!confirm('Are you sure you want to delete this student?')) return;
 
   try {
-    await request(`/students/${studentId}`, {
+    await apiRequest(`/students/${studentId}`, {
       method: 'DELETE',
     });
 
@@ -178,7 +176,7 @@ const deleteStudent = async (studentId) => {
 };
 
 const editSubject = async (subjectId) => {
-  const subject = subjects.find((s) => s.id === subjectId);
+  const subject = subjects.find((s) => s._id === subjectId);
   if (!subject) return;
 
   const newName = prompt('Enter new subject name:', subject.name);
@@ -188,7 +186,7 @@ const editSubject = async (subjectId) => {
   if (newTotalMarks === null) return;
 
   try {
-    await request(`/subjects/${subjectId}`, {
+    await apiRequest(`/subjects/${subjectId}`, {
       method: 'PUT',
       body: JSON.stringify({
         name: newName.trim(),
@@ -207,7 +205,7 @@ const deleteSubject = async (subjectId) => {
   if (!confirm('Are you sure you want to delete this subject?')) return;
 
   try {
-    await request(`/subjects/${subjectId}`, {
+    await apiRequest(`/subjects/${subjectId}`, {
       method: 'DELETE',
     });
 
@@ -228,40 +226,37 @@ const renderMarks = () => {
 
   marksList.innerHTML = marks
     .map((mark) => {
-      const student = students.find((s) => s.id === mark.student_id);
-      const subject = subjects.find((s) => s.id === mark.subject_id);
+      const student = students.find((s) => s._id === mark.student_id);
+      const subject = subjects.find((s) => s._id === mark.subject_id);
       return `
         <div class="list-item">
           <div>
             <p><strong>${student?.name || 'Unknown'}</strong> - ${subject?.name || 'Unknown'}: <strong>${mark.obtained_marks}</strong> marks</p>
-            <p style="font-size: 0.9em; color: #666;">Student ID: ${mark.student_id}, Subject ID: ${mark.subject_id}</p>
           </div>
           <div class="list-actions">
-            <button class="edit-btn" data-marks-id="${mark.id}">Edit</button>
-            <button class="delete-btn" data-marks-id="${mark.id}">Delete</button>
+            <button class="edit-btn" data-marks-id="${mark._id}">Edit</button>
+            <button class="delete-btn" data-marks-id="${mark._id}">Delete</button>
           </div>
         </div>
       `;
     })
     .join('');
 
-  // Attach event listeners to edit buttons
   document.querySelectorAll('.edit-btn[data-marks-id]').forEach((btn) => {
-    btn.addEventListener('click', () => editMarks(Number(btn.dataset.marksId)));
+    btn.addEventListener('click', () => editMarks(btn.dataset.marksId));
   });
 
-  // Attach event listeners to delete buttons
   document.querySelectorAll('.delete-btn[data-marks-id]').forEach((btn) => {
-    btn.addEventListener('click', () => deleteMarks(Number(btn.dataset.marksId)));
+    btn.addEventListener('click', () => deleteMarks(btn.dataset.marksId));
   });
 };
 
 const editMarks = async (marksId) => {
-  const mark = marks.find((m) => m.id === marksId);
+  const mark = marks.find((m) => m._id === marksId);
   if (!mark) return;
 
-  const student = students.find((s) => s.id === mark.student_id);
-  const subject = subjects.find((s) => s.id === mark.subject_id);
+  const student = students.find((s) => s._id === mark.student_id);
+  const subject = subjects.find((s) => s._id === mark.subject_id);
 
   const newObtainedMarks = prompt(
     `Edit marks for ${student?.name || 'Unknown'} in ${subject?.name || 'Unknown'} (Max: ${subject?.total_marks || 100}):`,
@@ -270,7 +265,7 @@ const editMarks = async (marksId) => {
   if (newObtainedMarks === null) return;
 
   try {
-    await request(`/marks/${marksId}`, {
+    await apiRequest(`/marks/${marksId}`, {
       method: 'PUT',
       body: JSON.stringify({
         obtained_marks: Number(newObtainedMarks),
@@ -285,16 +280,16 @@ const editMarks = async (marksId) => {
 };
 
 const deleteMarks = async (marksId) => {
-  const mark = marks.find((m) => m.id === marksId);
+  const mark = marks.find((m) => m._id === marksId);
   if (!mark) return;
 
-  const student = students.find((s) => s.id === mark.student_id);
-  const subject = subjects.find((s) => s.id === mark.subject_id);
+  const student = students.find((s) => s._id === mark.student_id);
+  const subject = subjects.find((s) => s._id === mark.subject_id);
 
   if (!confirm(`Delete marks for ${student?.name || 'Unknown'} in ${subject?.name || 'Unknown'}?`)) return;
 
   try {
-    await request(`/marks/${marksId}`, {
+    await apiRequest(`/marks/${marksId}`, {
       method: 'DELETE',
     });
 
@@ -307,8 +302,8 @@ const deleteMarks = async (marksId) => {
 
 const loadData = async () => {
   try {
-    const studentsResponse = await request('/students');
-    const subjectsResponse = await request('/subjects');
+    const studentsResponse = await apiRequest('/students');
+    const subjectsResponse = await apiRequest('/subjects');
 
     students = studentsResponse.data;
     subjects = subjectsResponse.data;
@@ -318,14 +313,12 @@ const loadData = async () => {
     fillSelect('marksSubject', subjects, 'Select subject');
     renderStudents();
     renderSubjects();
-    
-    // Fetch and render marks
+
     try {
-      const marksResponse = await request('/marks');
+      const marksResponse = await apiRequest('/marks');
       marks = marksResponse.data || [];
       renderMarks();
     } catch (error) {
-      // Marks endpoint may not exist, so just set empty array
       marks = [];
       const marksList = document.getElementById('marksList');
       if (marksList) {
@@ -339,71 +332,42 @@ const loadData = async () => {
   }
 };
 
+const renderReport = (outputEl, student, result) => {
+  const rows = result.subjects
+    .map(
+      (item) => `
+        <tr>
+          <td>${item.subject_name}</td>
+          <td>${item.total_marks}</td>
+          <td>${item.obtained_marks === null ? 'Missing' : item.obtained_marks}</td>
+        </tr>
+      `
+    )
+    .join('');
 
-studentForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
+  outputEl.className = 'output';
+  outputEl.innerHTML = `
+    <h3>${student.name} (${student.roll_no})</h3>
+    <p>
+      <strong>Total:</strong> ${result.obtained_total}/${result.total_marks} |
+      <strong>Percentage:</strong> ${result.percentage}% |
+      <strong>Grade:</strong> <span class="badge">${result.grade}</span>
+    </p>
+    <p><strong>Missing Marks:</strong> ${result.missing_marks_count === 0 ? 'None' : result.missing_marks.join(', ')}</p>
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Subject</th>
+          <th>Total Marks</th>
+          <th>Obtained Marks</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+};
 
-  try {
-    await request('/students', {
-      method: 'POST',
-      body: JSON.stringify({
-        roll_no: document.getElementById('rollNo').value.trim(),
-        name: document.getElementById('studentName').value.trim(),
-        email: document.getElementById('studentEmail').value.trim() || null,
-      }),
-    });
-
-    studentForm.reset();
-    showMessage('Student added successfully');
-    loadData();
-  } catch (error) {
-    showMessage(error.message, true);
-  }
-});
-
-subjectForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-
-  try {
-    await request('/subjects', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: document.getElementById('subjectName').value.trim(),
-        total_marks: Number(document.getElementById('totalMarks').value),
-      }),
-    });
-
-    subjectForm.reset();
-    document.getElementById('totalMarks').value = 100;
-    showMessage('Subject added successfully');
-    loadData();
-  } catch (error) {
-    showMessage(error.message, true);
-  }
-});
-
-marksForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-
-  try {
-    await request('/marks', {
-      method: 'POST',
-      body: JSON.stringify({
-        student_id: Number(document.getElementById('marksStudent').value),
-        subject_id: Number(document.getElementById('marksSubject').value),
-        obtained_marks: Number(document.getElementById('obtainedMarks').value),
-      }),
-    });
-
-    marksForm.reset();
-    showMessage('Marks added successfully');
-    loadData();
-  } catch (error) {
-    showMessage(error.message, true);
-  }
-});
-
-reportBtn.addEventListener('click', async () => {
+reportBtn?.addEventListener('click', async () => {
   const studentId = document.getElementById('reportStudent').value;
   const reportOutput = document.getElementById('reportOutput');
 
@@ -413,41 +377,8 @@ reportBtn.addEventListener('click', async () => {
   }
 
   try {
-    const response = await request(`/reports/student/${studentId}`);
-    const { student, result } = response;
-
-    const rows = result.subjects
-      .map(
-        (item) => `
-          <tr>
-            <td>${item.subject_name}</td>
-            <td>${item.total_marks}</td>
-            <td>${item.obtained_marks === null ? 'Missing' : item.obtained_marks}</td>
-          </tr>
-        `
-      )
-      .join('');
-
-    reportOutput.className = 'output';
-    reportOutput.innerHTML = `
-      <h3>${student.name} (${student.roll_no})</h3>
-      <p>
-        <strong>Total:</strong> ${result.obtained_total}/${result.total_marks} |
-        <strong>Percentage:</strong> ${result.percentage}% |
-        <strong>Grade:</strong> <span class="badge">${result.grade}</span>
-      </p>
-      <p><strong>Missing Marks:</strong> ${result.missing_marks_count === 0 ? 'None' : result.missing_marks.join(', ')}</p>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Subject</th>
-            <th>Total Marks</th>
-            <th>Obtained Marks</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-    `;
+    const response = await apiRequest(`/reports/student/${studentId}`);
+    renderReport(reportOutput, response.student, response.result);
     currentReport = response;
     downloadReportBtn.classList.remove('hidden');
   } catch (error) {
@@ -455,6 +386,23 @@ reportBtn.addEventListener('click', async () => {
     reportOutput.textContent = error.message;
     downloadReportBtn.classList.add('hidden');
     currentReport = null;
+    showMessage(error.message, true);
+  }
+});
+
+myReportBtn?.addEventListener('click', async () => {
+  const output = document.getElementById('myReportOutput');
+
+  try {
+    const response = await apiRequest('/reports/student/me');
+    renderReport(output, response.student, response.result);
+    currentMyReport = response;
+    downloadMyReportBtn.classList.remove('hidden');
+  } catch (error) {
+    output.className = 'output muted';
+    output.textContent = error.message;
+    downloadMyReportBtn.classList.add('hidden');
+    currentMyReport = null;
     showMessage(error.message, true);
   }
 });
@@ -473,7 +421,6 @@ const downloadReportPdf = (student, result) => {
   const contentWidth = pageWidth - 2 * margin;
   let y = margin;
 
-  // ===== HEADER =====
   doc.setTextColor(45, 55, 72);
   doc.setFontSize(26);
   doc.setFont(undefined, 'bold');
@@ -486,13 +433,11 @@ const downloadReportPdf = (student, result) => {
   doc.text('Academic Performance Summary', margin, y);
   y += 14;
 
-  // Divider line
   doc.setDrawColor(180, 190, 200);
   doc.setLineWidth(0.8);
   doc.line(margin, y, pageWidth - margin, y);
   y += 12;
 
-  // ===== STUDENT INFO =====
   doc.setTextColor(45, 55, 72);
   doc.setFontSize(11);
   doc.setFont(undefined, 'bold');
@@ -514,7 +459,6 @@ const downloadReportPdf = (student, result) => {
 
   y += 58;
 
-  // ===== PERFORMANCE SUMMARY =====
   doc.setTextColor(45, 55, 72);
   doc.setFontSize(11);
   doc.setFont(undefined, 'bold');
@@ -553,14 +497,12 @@ const downloadReportPdf = (student, result) => {
 
   y += 55;
 
-  // ===== SUBJECT TABLE =====
   doc.setTextColor(45, 55, 72);
   doc.setFontSize(11);
   doc.setFont(undefined, 'bold');
   doc.text('Subject-wise Performance', margin, y);
   y += 12;
 
-  // Table header
   const headerY = y;
   doc.setFillColor(60, 70, 85);
   doc.rect(margin, headerY, contentWidth, 18, 'F');
@@ -568,7 +510,7 @@ const downloadReportPdf = (student, result) => {
   doc.setFontSize(9);
   doc.setFont(undefined, 'bold');
   doc.setTextColor(245, 247, 250);
-  
+
   const col1X = margin + 8;
   const col2X = margin + 200;
   const col3X = margin + 290;
@@ -582,14 +524,12 @@ const downloadReportPdf = (student, result) => {
   y = headerY + 22;
   const rowHeight = 15;
 
-  // Table rows
   result.subjects.forEach((subject, index) => {
     if (y > pageHeight - 90) {
       doc.addPage();
       y = margin;
     }
 
-    // Alternating row colors
     if (index % 2 === 0) {
       doc.setFillColor(255, 255, 255);
     } else {
@@ -597,12 +537,10 @@ const downloadReportPdf = (student, result) => {
     }
     doc.rect(margin, y - 10, contentWidth, rowHeight, 'F');
 
-    // Row border
     doc.setDrawColor(225, 230, 235);
     doc.setLineWidth(0.3);
     doc.rect(margin, y - 10, contentWidth, rowHeight);
 
-    // Row data
     doc.setFontSize(9);
     doc.setFont(undefined, 'normal');
     doc.setTextColor(70, 80, 95);
@@ -622,7 +560,6 @@ const downloadReportPdf = (student, result) => {
     y += rowHeight;
   });
 
-  // ===== MISSING MARKS SECTION =====
   if (result.missing_marks_count > 0) {
     y += 6;
     if (y > pageHeight - 70) {
@@ -650,7 +587,6 @@ const downloadReportPdf = (student, result) => {
     y += 30;
   }
 
-  // ===== FOOTER =====
   const footerY = pageHeight - 18;
   doc.setDrawColor(180, 190, 200);
   doc.setLineWidth(0.8);
@@ -665,7 +601,7 @@ const downloadReportPdf = (student, result) => {
   doc.save(`${student.roll_no}_result_report.pdf`);
 };
 
-downloadReportBtn.addEventListener('click', () => {
+downloadReportBtn?.addEventListener('click', () => {
   if (!currentReport) {
     showMessage('Generate a report before downloading.', true);
     return;
@@ -674,11 +610,20 @@ downloadReportBtn.addEventListener('click', () => {
   downloadReportPdf(currentReport.student, currentReport.result);
 });
 
+downloadMyReportBtn?.addEventListener('click', () => {
+  if (!currentMyReport) {
+    showMessage('Generate your report before downloading.', true);
+    return;
+  }
+
+  downloadReportPdf(currentMyReport.student, currentMyReport.result);
+});
+
 classTopperBtn.addEventListener('click', async () => {
   const output = document.getElementById('classTopperOutput');
 
   try {
-    const response = await request('/reports/topper/class');
+    const response = await apiRequest('/reports/topper/class');
     const topper = response.topper;
 
     output.className = 'output';
@@ -698,7 +643,7 @@ subjectTopperBtn.addEventListener('click', async () => {
   const output = document.getElementById('subjectTopperOutput');
 
   try {
-    const response = await request('/reports/topper/subjects');
+    const response = await apiRequest('/reports/topper/subjects');
 
     const rows = response.data
       .map(
@@ -734,8 +679,88 @@ subjectTopperBtn.addEventListener('click', async () => {
 });
 
 refreshBtn.addEventListener('click', () => {
-  loadData();
+  if (currentUser?.role === 'admin') {
+    loadData();
+  }
   showMessage('Data refreshed');
 });
 
-loadData();
+logoutBtn.addEventListener('click', logout);
+
+studentForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  try {
+    await apiRequest('/students', {
+      method: 'POST',
+      body: JSON.stringify({
+        roll_no: document.getElementById('rollNo').value.trim(),
+        name: document.getElementById('studentName').value.trim(),
+        email: document.getElementById('studentEmail').value.trim() || null,
+      }),
+    });
+
+    studentForm.reset();
+    showMessage('Student added successfully');
+    loadData();
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
+
+subjectForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  try {
+    await apiRequest('/subjects', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('subjectName').value.trim(),
+        total_marks: Number(document.getElementById('totalMarks').value),
+      }),
+    });
+
+    subjectForm.reset();
+    document.getElementById('totalMarks').value = 100;
+    showMessage('Subject added successfully');
+    loadData();
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
+
+marksForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  try {
+    await apiRequest('/marks', {
+      method: 'POST',
+      body: JSON.stringify({
+        student_id: document.getElementById('marksStudent').value,
+        subject_id: document.getElementById('marksSubject').value,
+        obtained_marks: Number(document.getElementById('obtainedMarks').value),
+      }),
+    });
+
+    marksForm.reset();
+    showMessage('Marks added successfully');
+    loadData();
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
+
+const init = async () => {
+  currentUser = await requireAuth();
+  if (!currentUser) return;
+
+  userNameEl.textContent = currentUser.name;
+  userRoleEl.textContent = currentUser.role;
+  applyRoleVisibility(currentUser.role);
+
+  if (currentUser.role === 'admin') {
+    loadData();
+  }
+};
+
+init();

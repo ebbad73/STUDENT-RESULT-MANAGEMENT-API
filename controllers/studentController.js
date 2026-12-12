@@ -1,4 +1,6 @@
-const db = require('../config/db');
+const mongoose = require('mongoose');
+const Student = require('../models/Student');
+const Marks = require('../models/Marks');
 
 const addStudent = async (req, res) => {
   try {
@@ -11,18 +13,15 @@ const addStudent = async (req, res) => {
       });
     }
 
-    const [result] = await db.query(
-      'INSERT INTO students (roll_no, name, email) VALUES (?, ?, ?)',
-      [roll_no, name, email || null]
-    );
+    const student = await Student.create({ roll_no, name, email: email || undefined });
 
     res.status(201).json({
       success: true,
       message: 'Student added successfully',
-      student_id: result.insertId,
+      student_id: student._id,
     });
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (error.code === 11000) {
       return res.status(409).json({
         success: false,
         message: 'Student with this roll number or email already exists',
@@ -38,7 +37,7 @@ const addStudent = async (req, res) => {
 
 const getAllStudents = async (req, res) => {
   try {
-    const [students] = await db.query('SELECT * FROM students ORDER BY id');
+    const students = await Student.find().sort({ created_at: 1 });
 
     res.json({
       success: true,
@@ -56,9 +55,16 @@ const getStudentById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const [students] = await db.query('SELECT * FROM students WHERE id = ?', [id]);
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found',
+      });
+    }
 
-    if (students.length === 0) {
+    const student = await Student.findById(id);
+
+    if (!student) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
@@ -67,7 +73,7 @@ const getStudentById = async (req, res) => {
 
     res.json({
       success: true,
-      data: students[0],
+      data: student,
     });
   } catch (error) {
     res.status(500).json({
@@ -89,19 +95,25 @@ const updateStudent = async (req, res) => {
       });
     }
 
-    const [students] = await db.query('SELECT * FROM students WHERE id = ?', [id]);
-
-    if (students.length === 0) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
       });
     }
 
-    const existingStudent = students[0];
-    const updatedRollNo = roll_no !== undefined ? roll_no : existingStudent.roll_no;
-    const updatedName = name !== undefined ? name : existingStudent.name;
-    const updatedEmail = email !== undefined ? email : existingStudent.email;
+    const student = await Student.findById(id);
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found',
+      });
+    }
+
+    const updatedRollNo = roll_no !== undefined ? roll_no : student.roll_no;
+    const updatedName = name !== undefined ? name : student.name;
+    const updatedEmail = email !== undefined ? email : student.email;
 
     if (!updatedRollNo || !updatedName) {
       return res.status(400).json({
@@ -110,17 +122,18 @@ const updateStudent = async (req, res) => {
       });
     }
 
-    await db.query(
-      'UPDATE students SET roll_no = ?, name = ?, email = ? WHERE id = ?',
-      [updatedRollNo, updatedName, updatedEmail || null, id]
-    );
+    student.roll_no = updatedRollNo;
+    student.name = updatedName;
+    student.email = updatedEmail || undefined;
+
+    await student.save();
 
     res.json({
       success: true,
       message: 'Student updated successfully',
     });
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (error.code === 11000) {
       return res.status(409).json({
         success: false,
         message: 'Student with this roll number or email already exists',
@@ -138,16 +151,24 @@ const deleteStudent = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const [students] = await db.query('SELECT id FROM students WHERE id = ?', [id]);
-
-    if (students.length === 0) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
       });
     }
 
-    await db.query('DELETE FROM students WHERE id = ?', [id]);
+    const student = await Student.findById(id);
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found',
+      });
+    }
+
+    await Marks.deleteMany({ student_id: id });
+    await student.deleteOne();
 
     res.json({
       success: true,

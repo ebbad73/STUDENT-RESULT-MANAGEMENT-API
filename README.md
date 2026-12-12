@@ -1,25 +1,33 @@
 # Student Result Management System
 
 A RESTful Student Result Management System built with **Node.js, Express.js,
-MySQL, HTML, CSS, and JavaScript**.
+MongoDB (Mongoose), HTML, CSS, and JavaScript**, with signup/login
+authentication, role-based authorization (admin / student), and a
+browser-based dashboard.
 
-The project focuses on backend API development, SQL relationships,
-result calculation logic, and basic frontend testing through the browser.
+The project focuses on backend API development, authentication &
+authorization, document data modeling, result calculation logic, and a
+small frontend for testing in the browser.
 
 ---
 
 ## Features
 
-- Manage students, subjects, and marks
+- Signup and login with hashed passwords (bcrypt) and JWT sessions stored in
+  an httpOnly cookie
+- Two roles: **admin** (manages everything) and **student** (views only
+  their own results)
+- Manage students, subjects, and marks (admin only)
 - Generate a complete student result report
 - Calculate total marks, percentage, and grade
 - Find class topper
 - Find subject-wise toppers
+- Students can view and download their own result report
 - Handle duplicate student entries
 - Handle duplicate marks entries
 - Handle student not found cases
 - Show missing marks in student reports
-- Basic browser-based frontend included
+- Browser-based dashboard with login/signup pages and role-aware UI
 
 ---
 
@@ -28,36 +36,58 @@ result calculation logic, and basic frontend testing through the browser.
 | Category | Technology |
 |---|---|
 | Backend | Node.js, Express.js |
-| Database | MySQL |
-| Packages | mysql2, dotenv, cors |
+| Database | MongoDB, Mongoose |
+| Auth | bcryptjs, jsonwebtoken, cookie-parser (JWT in httpOnly cookie) |
 | Frontend | HTML, CSS, JavaScript |
 
 ---
 
 ## Database Design
 
-The system uses three main tables:
+The system uses four main collections:
 
-| Table | Purpose |
+| Collection | Purpose |
 |---|---|
+| `users` | Login accounts: name, email, hashed password, role, and (for students) a link to their `Student` document |
 | `students` | Stores student details such as roll number, name, and email |
 | `subjects` | Stores subject name and total marks |
 | `marks` | Stores obtained marks for each student in each subject |
 
-The `marks` table includes foreign keys:
+`marks` documents reference:
 
 ```text
-marks.student_id  → students.id
-marks.subject_id  → subjects.id
+marks.student_id  -> students._id
+marks.subject_id  -> subjects._id
 ```
 
-It also has a unique constraint on:
+A unique compound index on `(student_id, subject_id)` prevents duplicate
+marks for the same student in the same subject. Deleting a student or
+subject also removes its related marks.
 
-```text
-(student_id, subject_id)
-```
+---
 
-This prevents duplicate marks for the same student in the same subject.
+## Authentication & Authorization
+
+- **Signup** (`POST /api/auth/signup`) creates an account as `admin` or
+  `student`. A student signup requires a `roll_no`; if a student profile
+  with that roll number already exists it is linked to the new account,
+  otherwise a new student profile is created automatically.
+- **Login** (`POST /api/auth/login`) verifies the password and sets a
+  signed JWT in an `httpOnly` cookie (`token`). The cookie is sent
+  automatically on subsequent requests from the browser.
+- **Logout** (`POST /api/auth/logout`) clears the cookie.
+- **Current user** (`GET /api/auth/me`) returns the logged-in user's
+  profile; used by the frontend to guard the dashboard and show the right
+  UI for the role.
+
+Authorization rules:
+
+| Resource | Admin | Student |
+|---|---|---|
+| Students / Subjects / Marks CRUD | Full access | No access |
+| `GET /api/reports/student/:id` (any student) | Yes | No |
+| `GET /api/reports/student/me` (own report) | - | Yes |
+| `GET /api/reports/topper/class`, `/api/reports/topper/subjects` | Yes | Yes |
 
 ---
 
@@ -92,25 +122,16 @@ Create a `.env` file using `.env.example`:
 
 ```env
 PORT=5000
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=student_result_db
+NODE_ENV=development
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/student_result_db?retryWrites=true&w=majority
+JWT_SECRET=replace_with_a_long_random_secret
+JWT_EXPIRES_IN=7d
 ```
 
-### 4. Import the Database
+`MONGODB_URI` can point to a local MongoDB instance
+(`mongodb://127.0.0.1:27017/student_result_db`) or a MongoDB Atlas cluster.
 
-Run the `database.sql` file in MySQL Workbench, phpMyAdmin, or MySQL terminal.
-
-Using MySQL terminal:
-
-```sql
-SOURCE database.sql;
-```
-
-Or manually copy and run the SQL code from `database.sql`.
-
-### 5. Start the Server
+### 4. Start the Server
 
 ```bash
 npm run dev
@@ -122,24 +143,29 @@ The application will run at:
 http://localhost:5000
 ```
 
-Open this URL in the browser to use the basic frontend.
+Open this URL in the browser. You'll be redirected to the login page;
+use "Sign up" to create the first admin account.
 
 ---
 
 ## Frontend
 
-The frontend is located inside the `public` folder.
+The frontend is located inside the `public` folder:
 
-It allows users to:
+- `login.html` - log in to an existing account
+- `signup.html` - create an admin or student account
+- `dashboard.html` - the main dashboard, gated behind a logged-in session
 
-- Add students
-- Add subjects
-- Add marks
-- Generate student reports
-- View class topper
-- View subject-wise toppers
+Once logged in, the dashboard lets you:
 
-The frontend uses simple HTML, CSS, and JavaScript. No frontend framework is required.
+- **Admin:** add students, subjects, and marks; generate any student's
+  report; view/edit/delete students, subjects, and marks; view class and
+  subject-wise toppers
+- **Student:** view and download your own result report; view class and
+  subject-wise toppers
+
+The frontend uses plain HTML, CSS, and JavaScript. No frontend framework is
+required.
 
 ---
 
@@ -153,7 +179,65 @@ The frontend uses simple HTML, CSS, and JavaScript. No frontend framework is req
 
 ---
 
-## Students API
+## Auth API
+
+### Sign Up
+
+```http
+POST /api/auth/signup
+```
+
+Request body (student):
+
+```json
+{
+  "name": "Sara Ahmed",
+  "email": "sara@example.com",
+  "password": "secret123",
+  "role": "student",
+  "roll_no": "SE-004"
+}
+```
+
+Request body (admin):
+
+```json
+{
+  "name": "Admin User",
+  "email": "admin@example.com",
+  "password": "secret123",
+  "role": "admin"
+}
+```
+
+### Log In
+
+```http
+POST /api/auth/login
+```
+
+```json
+{
+  "email": "sara@example.com",
+  "password": "secret123"
+}
+```
+
+### Log Out
+
+```http
+POST /api/auth/logout
+```
+
+### Current User
+
+```http
+GET /api/auth/me
+```
+
+---
+
+## Students API (admin only)
 
 ### Add Student
 
@@ -189,16 +273,6 @@ GET /api/students/:id
 PUT /api/students/:id
 ```
 
-Request body:
-
-```json
-{
-  "roll_no": "SE-004",
-  "name": "Sara Ahmed",
-  "email": "sara@example.com"
-}
-```
-
 ### Delete Student
 
 ```http
@@ -207,7 +281,7 @@ DELETE /api/students/:id
 
 ---
 
-## Subjects API
+## Subjects API (admin only)
 
 ### Add Subject
 
@@ -236,15 +310,6 @@ GET /api/subjects
 PUT /api/subjects/:id
 ```
 
-Request body:
-
-```json
-{
-  "name": "Software Engineering",
-  "total_marks": 100
-}
-```
-
 ### Delete Subject
 
 ```http
@@ -253,7 +318,7 @@ DELETE /api/subjects/:id
 
 ---
 
-## Marks API
+## Marks API (admin only)
 
 ### Add Marks
 
@@ -265,8 +330,8 @@ Request body:
 
 ```json
 {
-  "student_id": 1,
-  "subject_id": 1,
+  "student_id": "<student object id>",
+  "subject_id": "<subject object id>",
   "obtained_marks": 85
 }
 ```
@@ -275,16 +340,6 @@ Request body:
 
 ```http
 PUT /api/marks/:id
-```
-
-Request body:
-
-```json
-{
-  "student_id": 1,
-  "subject_id": 1,
-  "obtained_marks": 90
-}
 ```
 
 ### Delete Marks
@@ -297,13 +352,19 @@ DELETE /api/marks/:id
 
 ## Reports API
 
-### Get Student Full Report
+### Get Student Full Report (admin, any student)
 
 ```http
 GET /api/reports/student/:id
 ```
 
-This returns:
+### Get My Report (student, own report only)
+
+```http
+GET /api/reports/student/me
+```
+
+Both return:
 
 - Student details
 - Subject-wise marks
@@ -327,58 +388,17 @@ GET /api/reports/topper/subjects
 
 ---
 
-## Example API Flow
-
-```text
-1. POST /api/students
-2. POST /api/subjects
-3. POST /api/marks
-4. GET  /api/reports/student/:id
-5. GET  /api/reports/topper/class
-6. GET  /api/reports/topper/subjects
-```
-
-Example student:
-
-```json
-{
-  "roll_no": "SE-004",
-  "name": "Sara Ahmed",
-  "email": "sara@example.com"
-}
-```
-
-Example subject:
-
-```json
-{
-  "name": "Software Engineering",
-  "total_marks": 100
-}
-```
-
-Example marks:
-
-```json
-{
-  "student_id": 1,
-  "subject_id": 1,
-  "obtained_marks": 85
-}
-```
-
----
-
 ## Error Handling
 
 | Case | Status Code | Description |
 |---|---|---|
+| Not logged in | `401` | Missing/invalid/expired session cookie |
+| Not authorized for this action | `403` | Logged in but wrong role, or a student requesting someone else's report |
 | Student not found | `404` | Returned when the requested student does not exist |
+| Duplicate account | `409` | Returned when signing up with an email/roll number already in use |
 | Duplicate student | `409` | Returned when the same roll number or email already exists |
 | Duplicate marks | `409` | Returned when marks for the same student and subject already exist |
 | Missing marks | Handled in report | Subjects without marks are shown in the student report |
-
-The student report uses a `LEFT JOIN`, so subjects with missing marks are also included.
 
 ---
 
@@ -386,29 +406,38 @@ The student report uses a `LEFT JOIN`, so subjects with missing marks are also i
 
 ```text
 student-result-management-api/
-│
 ├── config/
 │   └── db.js
-│
 ├── controllers/
+│   ├── authController.js
 │   ├── studentController.js
 │   ├── subjectController.js
 │   ├── marksController.js
 │   └── reportController.js
-│
+├── middleware/
+│   └── authMiddleware.js
+├── models/
+│   ├── User.js
+│   ├── Student.js
+│   ├── Subject.js
+│   └── Marks.js
 ├── public/
 │   ├── index.html
+│   ├── login.html
+│   ├── signup.html
+│   ├── dashboard.html
 │   ├── style.css
-│   └── script.js
-│
+│   └── js/
+│       ├── api.js
+│       ├── auth.js
+│       └── dashboard.js
 ├── routes/
+│   ├── authRoutes.js
 │   ├── studentRoutes.js
 │   ├── subjectRoutes.js
 │   ├── marksRoutes.js
 │   └── reportRoutes.js
-│
 ├── app.js
-├── database.sql
 ├── package.json
 ├── .env.example
 └── README.md
@@ -416,24 +445,9 @@ student-result-management-api/
 
 ---
 
-## Assignment Checklist
-
-- MySQL database schema with `students`, `subjects`, and `marks` tables
-- Foreign key from `marks.student_id` to `students.id`
-- Foreign key from `marks.subject_id` to `subjects.id`
-- CRUD endpoints for students, subjects, and marks
-- Student full report with total marks, percentage, grade, and missing marks
-- Class topper endpoint
-- Subject-wise topper endpoint
-- Grade calculation logic using `A`, `B`, `C`, and `F`
-- Duplicate entries handled with `409` status codes
-- Student not found handled with `404` status codes
-- Basic frontend for browser testing
-
----
-
 ## Notes
 
-This project is intentionally kept simple, clean, and beginner-friendly. The backend
-handles the main business logic, while the frontend provides a lightweight
-interface to test the API without requiring any additional frontend framework.
+This project is intentionally kept simple, clean, and beginner-friendly. The
+backend handles authentication, authorization, and the main business logic,
+while the frontend provides a lightweight, role-aware interface to test the
+API without requiring any additional frontend framework.
