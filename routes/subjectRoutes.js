@@ -7,6 +7,9 @@ const {
   updateSubject,
   deleteSubject,
 } = require('../controllers/subjectController');
+const { protect, authorize } = require('../middleware/authMiddleware');
+
+router.use(protect, authorize('admin'));
 
 router.post('/', addSubject);
 router.get('/', getAllSubjects);

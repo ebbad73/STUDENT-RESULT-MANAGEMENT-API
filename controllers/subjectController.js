@@ -1,4 +1,6 @@
-const db = require('../config/db');
+const mongoose = require('mongoose');
+const Subject = require('../models/Subject');
+const Marks = require('../models/Marks');
 
 const addSubject = async (req, res) => {
   try {
@@ -18,18 +20,15 @@ const addSubject = async (req, res) => {
       });
     }
 
-    const [result] = await db.query(
-      'INSERT INTO subjects (name, total_marks) VALUES (?, ?)',
-      [name, total_marks || 100]
-    );
+    const subject = await Subject.create({ name, total_marks: total_marks || 100 });
 
     res.status(201).json({
       success: true,
       message: 'Subject added successfully',
-      subject_id: result.insertId,
+      subject_id: subject._id,
     });
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (error.code === 11000) {
       return res.status(409).json({
         success: false,
         message: 'Subject already exists',
@@ -45,7 +44,7 @@ const addSubject = async (req, res) => {
 
 const getAllSubjects = async (req, res) => {
   try {
-    const [subjects] = await db.query('SELECT * FROM subjects ORDER BY id');
+    const subjects = await Subject.find().sort({ created_at: 1 });
 
     res.json({
       success: true,
@@ -71,18 +70,24 @@ const updateSubject = async (req, res) => {
       });
     }
 
-    const [subjects] = await db.query('SELECT * FROM subjects WHERE id = ?', [id]);
-
-    if (subjects.length === 0) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         success: false,
         message: 'Subject not found',
       });
     }
 
-    const existingSubject = subjects[0];
-    const updatedName = name !== undefined ? name : existingSubject.name;
-    const updatedTotalMarks = total_marks !== undefined ? total_marks : existingSubject.total_marks;
+    const subject = await Subject.findById(id);
+
+    if (!subject) {
+      return res.status(404).json({
+        success: false,
+        message: 'Subject not found',
+      });
+    }
+
+    const updatedName = name !== undefined ? name : subject.name;
+    const updatedTotalMarks = total_marks !== undefined ? total_marks : subject.total_marks;
 
     if (!updatedName) {
       return res.status(400).json({
@@ -98,17 +103,17 @@ const updateSubject = async (req, res) => {
       });
     }
 
-    await db.query(
-      'UPDATE subjects SET name = ?, total_marks = ? WHERE id = ?',
-      [updatedName, updatedTotalMarks, id]
-    );
+    subject.name = updatedName;
+    subject.total_marks = updatedTotalMarks;
+
+    await subject.save();
 
     res.json({
       success: true,
       message: 'Subject updated successfully',
     });
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (error.code === 11000) {
       return res.status(409).json({
         success: false,
         message: 'Subject already exists',
@@ -126,16 +131,24 @@ const deleteSubject = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const [subjects] = await db.query('SELECT id FROM subjects WHERE id = ?', [id]);
-
-    if (subjects.length === 0) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         success: false,
         message: 'Subject not found',
       });
     }
 
-    await db.query('DELETE FROM subjects WHERE id = ?', [id]);
+    const subject = await Subject.findById(id);
+
+    if (!subject) {
+      return res.status(404).json({
+        success: false,
+        message: 'Subject not found',
+      });
+    }
+
+    await Marks.deleteMany({ subject_id: id });
+    await subject.deleteOne();
 
     res.json({
       success: true,

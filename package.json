@@ -1,25 +1,31 @@
 {
   "name": "student-result-management-api",
-  "version": "1.0.0",
-  "description": "REST API for managing students, subjects and exam results using Node.js, Express and MySQL.",
+  "version": "2.0.0",
+  "description": "REST API with authentication and a MongoDB database for managing students, subjects and exam results using Node.js, Express and Mongoose.",
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
-    "dev": "nodemon app.js"
+    "dev": "nodemon app.js",
+    "seed": "node seed.js"
   },
   "keywords": [
     "nodejs",
     "express",
-    "mysql",
+    "mongodb",
+    "mongoose",
+    "jwt",
     "student-result-api"
   ],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "mysql2": "^3.12.0"
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.13.4"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Result Management</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>Student Result Management</h1>
+      <p class="subtitle">Manage students, subjects, marks, and reports from a polished dashboard.</p>
+    </div>
+    <div class="navbar-user">
+      <button id="refreshBtn" class="secondary-btn">Refresh Data</button>
+      <div class="user-chip">
+        <span class="user-name" id="userName">...</span>
+        <span class="role-badge" id="userRole">...</span>
+      </div>
+      <button id="logoutBtn" class="secondary-btn">Log Out</button>
+    </div>
+  </header>
+
+  <div class="info-bar">
+    <p id="infoBarText">Use the forms below to add students, subjects, and marks. Generate reports or view toppers instantly.</p>
+    <span class="status-pill">Live dashboard</span>
+  </div>
+
+  <section class="summary-grid" data-admin-only>
+    <div class="summary-card">
+      <span class="summary-label">Students</span>
+      <strong id="studentCount">0</strong>
+      <p>Active student profiles available in the system.</p>
+    </div>
+    <div class="summary-card">
+      <span class="summary-label">Subjects</span>
+      <strong id="subjectCount">0</strong>
+      <p>Available subjects ready to assign marks.</p>
+    </div>
+    <div class="summary-card">
+      <span class="summary-label">Reports</span>
+      <strong id="reportCount">3</strong>
+      <p>Student, class topper, and subject topper reports.</p>
+    </div>
+  </section>
+
+  <main class="container">
+    <section class="grid" data-admin-only>
+      <div class="card">
+        <h2>Add Student</h2>
+        <form id="studentForm">
+          <label>Roll No</label>
+          <input type="text" id="rollNo" placeholder="SE-004" required />
+
+          <label>Name</label>
+          <input type="text" id="studentName" placeholder="Student name" required />
+
+          <label>Email</label>
+          <input type="email" id="studentEmail" placeholder="student@example.com" />
+
+          <button type="submit">Add Student</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Add Subject</h2>
+        <form id="subjectForm">
+          <label>Subject Name</label>
+          <input type="text" id="subjectName" placeholder="Software Engineering" required />
+
+          <label for="totalMarks">Total Marks</label>
+          <input type="number" id="totalMarks" placeholder="100" value="100" min="1" required />
+
+          <button type="submit">Add Subject</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Add Marks</h2>
+        <form id="marksForm">
+          <label for="marksStudent">Student</label>
+          <select id="marksStudent" required aria-label="Select student"></select>
+
+          <label for="marksSubject">Subject</label>
+          <select id="marksSubject" required aria-label="Select subject"></select>
+
+          <label for="obtainedMarks">Obtained Marks</label>
+          <input type="number" id="obtainedMarks" min="0" required placeholder="e.g., 85" title="Enter obtained marks" />
+
+          <button type="submit">Add Marks</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card wide-card" data-admin-only>
+      <div class="section-heading">
+        <div>
+          <h2>Student Report</h2>
+          <p>Select a student to calculate total, percentage, grade, and missing marks.</p>
+        </div>
+        <div class="inline-form">
+          <label for="reportStudent">Select Student</label>
+          <select id="reportStudent"></select>
+          <button id="reportBtn">Generate Report</button>
+          <button id="downloadReportBtn" type="button" class="secondary-btn blue-btn hidden">Download PDF</button>
+        </div>
+      </div>
+      <div id="reportOutput" class="output muted">No report generated yet.</div>
+    </section>
+
+    <section class="card wide-card" data-student-only>
+      <div class="section-heading">
+        <div>
+          <h2>My Report</h2>
+          <p>Your total marks, percentage, grade, and any missing marks.</p>
+        </div>
+        <div class="inline-form">
+          <button id="myReportBtn">View My Report</button>
+          <button id="downloadMyReportBtn" type="button" class="secondary-btn blue-btn hidden">Download PDF</button>
+        </div>
+      </div>
+      <div id="myReportOutput" class="output muted">Click "View My Report" to load your results.</div>
+    </section>
+
+    <section class="grid two-columns">
+      <div class="card">
+        <div class="section-heading small-gap">
+          <h2>Class Topper</h2>
+          <button id="classTopperBtn" class="secondary-btn">View</button>
+        </div>
+        <div id="classTopperOutput" class="output muted">Click View to load class topper.</div>
+      </div>
+
+      <div class="card">
+        <div class="section-heading small-gap">
+          <h2>Subject-Wise Toppers</h2>
+          <button id="subjectTopperBtn" class="secondary-btn">View</button>
+        </div>
+        <div id="subjectTopperOutput" class="output muted">Click View to load subject toppers.</div>
+      </div>
+    </section>
+
+    <section class="grid two-columns" data-admin-only>
+      <div class="card">
+        <h2>Students</h2>
+        <div id="studentsList" class="list muted">Loading students...</div>
+      </div>
+
+      <div class="card">
+        <h2>Subjects</h2>
+        <div id="subjectsList" class="list muted">Loading subjects...</div>
+      </div>
+    </section>
+
+    <section class="card wide-card" data-admin-only>
+      <h2>Marks</h2>
+      <div id="marksList" class="list muted">Loading marks...</div>
+    </section>
+
+    <div id="messageBox" class="message hidden"></div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>

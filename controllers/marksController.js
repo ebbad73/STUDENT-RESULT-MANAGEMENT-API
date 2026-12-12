@@ -1,4 +1,7 @@
-const db = require('../config/db');
+const mongoose = require('mongoose');
+const Marks = require('../models/Marks');
+const Student = require('../models/Student');
+const Subject = require('../models/Subject');
 
 const addMarks = async (req, res) => {
   try {
@@ -18,43 +21,52 @@ const addMarks = async (req, res) => {
       });
     }
 
-    const [students] = await db.query('SELECT id FROM students WHERE id = ?', [student_id]);
-
-    if (students.length === 0) {
+    if (!mongoose.isValidObjectId(student_id)) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
       });
     }
 
-    const [subjects] = await db.query('SELECT id, total_marks FROM subjects WHERE id = ?', [subject_id]);
+    const student = await Student.findById(student_id);
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found',
+      });
+    }
 
-    if (subjects.length === 0) {
+    if (!mongoose.isValidObjectId(subject_id)) {
       return res.status(404).json({
         success: false,
         message: 'Subject not found',
       });
     }
 
-    if (obtained_marks > subjects[0].total_marks) {
-      return res.status(400).json({
+    const subject = await Subject.findById(subject_id);
+    if (!subject) {
+      return res.status(404).json({
         success: false,
-        message: `Obtained marks cannot be greater than ${subjects[0].total_marks}`,
+        message: 'Subject not found',
       });
     }
 
-    const [result] = await db.query(
-      'INSERT INTO marks (student_id, subject_id, obtained_marks) VALUES (?, ?, ?)',
-      [student_id, subject_id, obtained_marks]
-    );
+    if (obtained_marks > subject.total_marks) {
+      return res.status(400).json({
+        success: false,
+        message: `Obtained marks cannot be greater than ${subject.total_marks}`,
+      });
+    }
+
+    const marks = await Marks.create({ student_id, subject_id, obtained_marks });
 
     res.status(201).json({
       success: true,
       message: 'Marks added successfully',
-      marks_id: result.insertId,
+      marks_id: marks._id,
     });
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (error.code === 11000) {
       return res.status(409).json({
         success: false,
         message: 'Marks for this student and subject already exist',
@@ -70,7 +82,7 @@ const addMarks = async (req, res) => {
 
 const getAllMarks = async (req, res) => {
   try {
-    const [marksData] = await db.query('SELECT * FROM marks ORDER BY id');
+    const marksData = await Marks.find().sort({ created_at: 1 });
 
     res.json({
       success: true,
@@ -96,16 +108,22 @@ const updateMarks = async (req, res) => {
       });
     }
 
-    const [marksRows] = await db.query('SELECT * FROM marks WHERE id = ?', [id]);
-
-    if (marksRows.length === 0) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         success: false,
         message: 'Marks record not found',
       });
     }
 
-    const existingMark = marksRows[0];
+    const existingMark = await Marks.findById(id);
+
+    if (!existingMark) {
+      return res.status(404).json({
+        success: false,
+        message: 'Marks record not found',
+      });
+    }
+
     const updatedStudentId = student_id !== undefined ? student_id : existingMark.student_id;
     const updatedSubjectId = subject_id !== undefined ? subject_id : existingMark.subject_id;
     const updatedObtainedMarks = obtained_marks !== undefined ? obtained_marks : existingMark.obtained_marks;
@@ -117,51 +135,74 @@ const updateMarks = async (req, res) => {
       });
     }
 
-    const [students] = await db.query('SELECT id FROM students WHERE id = ?', [updatedStudentId]);
-    if (students.length === 0) {
+    if (!mongoose.isValidObjectId(updatedStudentId)) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
       });
     }
 
-    const [subjects] = await db.query('SELECT id, total_marks FROM subjects WHERE id = ?', [updatedSubjectId]);
-    if (subjects.length === 0) {
+    const student = await Student.findById(updatedStudentId);
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found',
+      });
+    }
+
+    if (!mongoose.isValidObjectId(updatedSubjectId)) {
       return res.status(404).json({
         success: false,
         message: 'Subject not found',
       });
     }
 
-    if (updatedObtainedMarks > subjects[0].total_marks) {
-      return res.status(400).json({
+    const subject = await Subject.findById(updatedSubjectId);
+    if (!subject) {
+      return res.status(404).json({
         success: false,
-        message: `Obtained marks cannot be greater than ${subjects[0].total_marks}`,
+        message: 'Subject not found',
       });
     }
 
-    const [duplicateCheck] = await db.query(
-      'SELECT id FROM marks WHERE student_id = ? AND subject_id = ? AND id <> ?',
-      [updatedStudentId, updatedSubjectId, id]
-    );
+    if (updatedObtainedMarks > subject.total_marks) {
+      return res.status(400).json({
+        success: false,
+        message: `Obtained marks cannot be greater than ${subject.total_marks}`,
+      });
+    }
 
-    if (duplicateCheck.length > 0) {
+    const duplicate = await Marks.findOne({
+      student_id: updatedStudentId,
+      subject_id: updatedSubjectId,
+      _id: { $ne: id },
+    });
+
+    if (duplicate) {
       return res.status(409).json({
         success: false,
         message: 'Marks for this student and subject already exist',
       });
     }
 
-    await db.query(
-      'UPDATE marks SET student_id = ?, subject_id = ?, obtained_marks = ? WHERE id = ?',
-      [updatedStudentId, updatedSubjectId, updatedObtainedMarks, id]
-    );
+    existingMark.student_id = updatedStudentId;
+    existingMark.subject_id = updatedSubjectId;
+    existingMark.obtained_marks = updatedObtainedMarks;
+
+    await existingMark.save();
 
     res.json({
       success: true,
       message: 'Marks updated successfully',
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Marks for this student and subject already exist',
+      });
+    }
+
     res.status(500).json({
       success: false,
       message: 'Something went wrong while updating marks',
@@ -173,16 +214,23 @@ const deleteMarks = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const [marksRows] = await db.query('SELECT id FROM marks WHERE id = ?', [id]);
-
-    if (marksRows.length === 0) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         success: false,
         message: 'Marks record not found',
       });
     }
 
-    await db.query('DELETE FROM marks WHERE id = ?', [id]);
+    const marks = await Marks.findById(id);
+
+    if (!marks) {
+      return res.status(404).json({
+        success: false,
+        message: 'Marks record not found',
+      });
+    }
+
+    await marks.deleteOne();
 
     res.json({
       success: true,

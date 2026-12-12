@@ -1,13 +1,15 @@
-const mysql = require('mysql2/promise');
-require('dotenv').config();
+const mongoose = require('mongoose');
 
-const db = mysql.createPool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  waitForConnections: true,
-  connectionLimit: 10,
-});
+const connectDB = async () => {
+  const uri = process.env.MONGODB_URI;
 
-module.exports = db;
+  if (!uri) {
+    throw new Error('MONGODB_URI is not set. Add it to your .env file.');
+  }
+
+  await mongoose.connect(uri);
+
+  console.log(`MongoDB connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
+};
+
+module.exports = connectDB;

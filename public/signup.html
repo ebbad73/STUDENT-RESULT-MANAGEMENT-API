@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign Up - Student Result Management</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="auth-body">
+  <div class="auth-wrapper">
+    <div class="card auth-card">
+      <div class="auth-heading">
+        <h1>Create Your Account</h1>
+        <p class="subtitle">Sign up as an admin to manage the system, or as a student to view your own results.</p>
+      </div>
+
+      <form id="signupForm">
+        <label for="name">Full Name</label>
+        <input type="text" id="name" placeholder="Your name" required />
+
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="you@example.com" required />
+
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="At least 6 characters" minlength="6" required />
+
+        <label for="role">Account Type</label>
+        <select id="role" required>
+          <option value="student">Student</option>
+          <option value="admin">Admin</option>
+        </select>
+
+        <div id="rollNoGroup">
+          <label for="rollNo">Roll Number</label>
+          <input type="text" id="rollNo" placeholder="SE-004" />
+        </div>
+
+        <button type="submit">Sign Up</button>
+      </form>
+
+      <p class="auth-switch">Already have an account? <a href="login.html">Log in</a></p>
+    </div>
+
+    <div id="messageBox" class="message hidden"></div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

@@ -8,6 +8,9 @@ const {
   updateStudent,
   deleteStudent,
 } = require('../controllers/studentController');
+const { protect, authorize } = require('../middleware/authMiddleware');
+
+router.use(protect, authorize('admin'));
 
 router.post('/', addStudent);
 router.get('/', getAllStudents);
